@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>WordDiff — Lướt & So sánh Word Khóa Dòng</title>
+  <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <!-- DRAG & DROP OVERLAY -->
+  <div id="dropOverlay" class="drop-overlay hidden">
+    <div class="drop-card">
+      <div class="drop-icon">📄</div>
+      <div class="drop-title">Thả file Word (.docx) vào đây</div>
+      <div class="drop-sub">Tự động nạp và so sánh khóa dòng ngay lập tức</div>
+    </div>
+  </div>
+
+  <!-- IMAGE LIGHTBOX MODAL -->
+  <div id="lightboxModal" class="lightbox hidden">
+    <div class="lightbox-inner">
+      <div class="lightbox-bar">
+        <span id="lightboxTitle" class="lightbox-title">Xem ảnh phóng to</span>
+        <button id="btnCloseLightbox" class="icon-btn" title="Đóng (Esc)">✕</button>
+      </div>
+      <div id="lightboxBody" class="lightbox-body"></div>
+    </div>
+  </div>
+
+  <!-- SLIM UNIFIED TOPBAR (48px) -->
+  <header class="topbar">
+    <div class="tb-left">
+      <button id="btnToggleSidebar" class="icon-btn" title="Ẩn / hiện bảng điều hướng">☰</button>
+      <div class="brand">
+        <span class="brand-logo">W</span>
+        <span class="brand-name">WordDiff</span>
+      </div>
+      <button id="btnPickFiles" class="primary-btn sm" title="Chọn một hoặc nhiều file Word (.docx)">+ Mở file</button>
+      <button id="btnPickFolder" class="ghost-btn sm" title="Quét toàn bộ file .docx trong một thư mục">+ Thư mục</button>
+    </div>
+
+    <div class="mode-switch" role="tablist">
+      <button class="mode-btn active" data-mode="aligned">So sánh 2 bản</button>
+      <button class="mode-btn" data-mode="diffonly">Chỉ chỗ khác</button>
+      <button class="mode-btn" data-mode="reader">Đọc 1 file</button>
+    </div>
+
+    <div class="tb-right">
+      <button id="btnAutoScroll" class="ghost-btn sm autoscroll-btn" title="Tự lướt trang mượt (Space) — hoặc bấm con lăn chuột giữa vào tài liệu">▶ Tự lướt</button>
+
+      <div class="diff-nav" id="diffNavGroup">
+        <button id="btnPrevDiff" class="nav-btn" title="Chỗ khác trước (K hoặc Alt+↑)">▲</button>
+        <span id="diffCounter" class="diff-counter">0 / 0</span>
+        <button id="btnNextDiff" class="nav-btn" title="Chỗ khác tiếp (J hoặc Alt+↓)">▼</button>
+      </div>
+
+      <div class="search-box">
+        <input id="searchInput" type="text" placeholder="Tìm chữ (Ctrl+F)..." autocomplete="off">
+        <span id="searchCount" class="search-count"></span>
+        <button id="btnSearchPrev" class="mini-btn" title="Kết quả trước">‹</button>
+        <button id="btnSearchNext" class="mini-btn" title="Kết quả sau">›</button>
+      </div>
+
+      <button id="btnRefresh" class="icon-btn" title="Đọc lại file từ ổ đĩa (F5)">↻</button>
+      <button id="btnMenu" class="icon-btn" title="Tùy chọn & Công cụ">⚙</button>
+    </div>
+  </header>
+
+  <!-- CLEAN SETTINGS & TOOLS POPOVER -->
+  <div id="menuPopover" class="popover hidden">
+    <div class="pop-section-title">Hiển thị & Cỡ chữ</div>
+    <div class="pop-zoom-row">
+      <span>Cỡ chữ tài liệu</span>
+      <div class="zoom-ctrl">
+        <button id="btnZoomOut" class="mini-btn">−</button>
+        <span id="zoomLabel">100%</span>
+        <button id="btnZoomIn" class="mini-btn">+</button>
+      </div>
+    </div>
+    <label class="opt-row">
+      <input type="checkbox" id="optUnified">
+      <span>Chế độ gộp 1 cột (Track Changes)</span>
+    </label>
+    <label class="opt-row">
+      <input type="checkbox" id="optShowImages" checked>
+      <span>Hiển thị ảnh nhúng trong Word</span>
+    </label>
+
+    <div class="opt-sep"></div>
+    <div class="pop-section-title">Tùy chọn so sánh</div>
+    <label class="opt-row">
+      <input type="checkbox" id="optIgnoreWs" checked>
+      <span>Bỏ qua khoảng trắng / xuống dòng thừa</span>
+    </label>
+    <label class="opt-row">
+      <input type="checkbox" id="optIgnoreCase">
+      <span>Bỏ qua chữ HOA / thường</span>
+    </label>
+    <label class="opt-row">
+      <input type="checkbox" id="optConsecutive">
+      <span>So kế tiếp (File trước ↔ File chọn)</span>
+    </label>
+
+    <div class="opt-sep"></div>
+    <div class="pop-actions">
+      <button id="btnExport" class="pop-action-btn">⤓ Xuất báo cáo HTML độc lập</button>
+      <button id="btnTheme" class="pop-action-btn">◐ Chuyển giao diện Sáng / Tối</button>
+    </div>
+  </div>
+
+  <!-- MAIN WORKSPACE -->
+  <div class="workspace">
+    <!-- COLLAPSIBLE 2-TAB LEFT DRAWER -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sb-tabs">
+        <button class="sb-tab active" data-sbtab="files">Tệp Word <span id="tabFileCount" class="tab-pill">0</span></button>
+        <button class="sb-tab" data-sbtab="sections">Mục lục <span id="tabSecDiffCount" class="tab-pill hidden">0</span></button>
+      </div>
+
+      <!-- TAB 1: FILE QUEUE -->
+      <div id="sbPaneFiles" class="sb-pane">
+        <div class="sb-search-row">
+          <input id="fileFilter" type="text" placeholder="Lọc tên file..." autocomplete="off">
+          <button id="btnClearFiles" class="text-danger-btn" title="Xóa toàn bộ danh sách">Xóa</button>
+        </div>
+        <div id="fileList" class="sb-scroll-list" tabindex="0"></div>
+      </div>
+
+      <!-- TAB 2: SECTION DIFF OUTLINE -->
+      <div id="sbPaneSections" class="sb-pane hidden">
+        <div class="sb-sec-hint">Bấm vào chương/mục để nhảy thẳng tới đoạn tương ứng</div>
+        <div id="sectionList" class="sb-scroll-list"></div>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT STAGE -->
+    <main class="main-stage">
+      <!-- EMPTY / WELCOME SCREEN -->
+      <section id="emptyState" class="empty-state">
+        <div class="empty-hero">
+          <div class="empty-icon">📑</div>
+          <h1>Lướt xem & So sánh file Word không bị lệch dòng</h1>
+          <p>Khóa cứng từng đoạn văn, bảng và ảnh ngang hàng nhau giữa 2 bản Word. Hỗ trợ mục lục theo chương, lọc nhanh chỗ khác và xem ảnh phóng to.</p>
+          <div class="empty-btns">
+            <button id="btnEmptyPickFiles" class="primary-btn lg">+ Chọn các file Word (.docx)</button>
+            <button id="btnEmptyPickFolder" class="secondary-btn lg">+ Chọn cả thư mục</button>
+          </div>
+          <div class="empty-steps">
+            <div class="estep"><b>1. Nạp file</b><span>Chọn 2 hay nhiều file .docx hoặc kéo thả thẳng vào cửa sổ</span></div>
+            <div class="estep"><b>2. Xem mục lục</b><span>Mở tab Mục lục bên trái để thấy ngay chương nào giống/khác</span></div>
+            <div class="estep"><b>3. Lọc & nhảy nhanh</b><span>Bấm lọc Sửa chữ / Chỉ ở A / Chỉ ở B / Bảng & Ảnh hoặc phím J/K</span></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- COMPARE DOCUMENT PAIR HEADER + INTEGRATED FILTER CHIPS -->
+      <section id="compareBar" class="compare-bar hidden">
+        <div class="pair-row">
+          <div class="pair-side">
+            <span class="side-dot dot-a">A</span>
+            <select id="selectA" class="doc-select"></select>
+            <span id="metaA" class="side-meta"></span>
+            <button id="btnOpenWordA" class="subtle-btn" title="Mở file A bằng Microsoft Word">Word</button>
+            <button id="btnOpenDirA" class="subtle-btn" title="Mở thư mục chứa file A">📁</button>
+          </div>
+
+          <div class="pair-mid">
+            <button id="btnSwap" class="swap-btn" title="Đảo vị trí Bản A ↔ Bản B">⇄</button>
+            <span id="simBadge" class="sim-pill">--%</span>
+          </div>
+
+          <div class="pair-side">
+            <span class="side-dot dot-b">B</span>
+            <select id="selectB" class="doc-select"></select>
+            <span id="metaB" class="side-meta"></span>
+            <button id="btnOpenWordB" class="subtle-btn" title="Mở file B bằng Microsoft Word">Word</button>
+            <button id="btnOpenDirB" class="subtle-btn" title="Mở thư mục chứa file B">📁</button>
+          </div>
+        </div>
+
+        <!-- INTEGRATED LEGEND + 1-CLICK DIFF FILTER CHIPS -->
+        <div class="filter-row">
+          <div class="filter-chips" id="filterChips">
+            <button class="fchip active" data-filter="all">Tất cả <span id="fcAll">0</span></button>
+            <button class="fchip" data-filter="modified"><i class="dot d-mod"></i>Sửa chữ <span id="fcMod">0</span></button>
+            <button class="fchip" data-filter="only_a"><i class="dot d-del"></i>Chỉ ở A <span id="fcDel">0</span></button>
+            <button class="fchip" data-filter="only_b"><i class="dot d-ins"></i>Chỉ ở B <span id="fcIns">0</span></button>
+            <button class="fchip hidden" id="chipMoved" data-filter="moved"><i class="dot d-mov"></i>Dời vị trí <span id="fcMov">0</span></button>
+            <button class="fchip" data-filter="media"><i class="dot d-med"></i>Bảng & Ảnh <span id="fcMed">0</span></button>
+          </div>
+          <span id="filterHint" class="filter-hint"></span>
+        </div>
+      </section>
+
+      <!-- SINGLE-FILE QUICK READER HEADER -->
+      <section id="readerHeader" class="reader-header hidden">
+        <div class="reader-title-wrap">
+          <span class="side-dot dot-b">ĐỌC</span>
+          <strong id="readerDocName"></strong>
+          <span id="readerDocMeta" class="side-meta"></span>
+        </div>
+        <div class="reader-actions">
+          <button id="btnPrevFile" class="ghost-btn sm">← File trước</button>
+          <button id="btnNextFile" class="ghost-btn sm">File sau →</button>
+          <button id="btnOpenWordReader" class="subtle-btn">Mở Word</button>
+          <button id="btnOpenDirReader" class="subtle-btn">📁</button>
+        </div>
+      </section>
+
+      <!-- MAIN SCROLL VIEWPORT + MINIMAP -->
+      <div id="viewportWrap" class="viewport-wrap hidden">
+        <div id="docViewport" class="doc-viewport">
+          <div id="diffGrid" class="diff-grid"></div>
+          <div id="readerContainer" class="reader-container hidden">
+            <article id="readerSheet" class="reader-sheet"></article>
+            <aside id="readerOutline" class="reader-outline hidden">
+              <div class="outline-title">Mục lục tài liệu</div>
+              <div id="outlineList" class="outline-list"></div>
+            </aside>
+          </div>
+          <div id="unifiedContainer" class="unified-container hidden"></div>
+        </div>
+
+        <div id="minimapRail" class="minimap-rail" title="Bấm hoặc kéo để nhảy nhanh đến vùng khác biệt">
+          <canvas id="minimapCanvas"></canvas>
+          <div id="minimapThumb" class="minimap-thumb"></div>
+        </div>
+      </div>
+
+      <!-- QUIET BOTTOM STATUS BAR -->
+      <footer class="statusbar">
+        <span id="statusText">Sẵn sàng — chọn file Word hoặc kéo thả vào cửa sổ</span>
+        <span class="status-keys"><code>↑/↓</code> Đổi file · <code>Space</code> Tự lướt · Chuột phải dừng lướt · <code>J/K</code> Nhảy khác · <code>Ctrl+F</code> Tìm</span>
+      </footer>
+    </main>
+  </div>
+
+  <!-- FLOATING AUTO-SCROLL CONTROL HUD -->
+  <div id="autoScrollHud" class="autoscroll-hud hidden">
+    <button id="btnAsToggle" class="as-btn primary" title="Tạm dừng / tiếp tục (Space)">⏸ Dừng</button>
+    <button id="btnAsDir" class="as-btn" title="Đổi chiều cuộn lên / xuống">↓ Xuống</button>
+    <div class="as-speed-wrap">
+      <button id="btnAsSlower" class="as-mini" title="Chậm lại">−</button>
+      <input id="asSpeedRange" type="range" min="15" max="600" step="15" value="110" title="Tốc độ tự lướt (px/giây)">
+      <button id="btnAsFaster" class="as-mini" title="Nhanh hơn">+</button>
+      <span id="asSpeedLabel" class="as-speed-lbl">1.0×</span>
+    </div>
+    <button id="btnAsClose" class="as-mini" title="Tắt tự lướt (Esc)">✕</button>
+  </div>
+
+  <!-- MIDDLE-CLICK SCROLL ANCHOR MARKER -->
+  <div id="panAnchor" class="pan-anchor hidden">⇅</div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
